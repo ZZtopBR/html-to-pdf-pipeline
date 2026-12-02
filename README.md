@@ -1,6 +1,12 @@
 # html-to-pdf-pipeline
 
+[![tests](https://github.com/ZZtopBR/html-to-pdf-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/ZZtopBR/html-to-pdf-pipeline/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
+
 Playwright-based HTML to PDF converter with CSS page break support, Mermaid.js rendering, and batch conversion.
+
+<p align="center"><img src="docs/preview.png" width="420" alt="First page of examples/sample.html, with a Mermaid diagram rendered"></p>
 
 Battle-tested on **100+ documents** — stakeholder reports, user stories with app mockups, technical specs with Mermaid diagrams.
 
@@ -21,26 +27,35 @@ Most HTML-to-PDF tools fight your CSS. They inject their own margins, ignore pag
 
 ## Install
 
+One line, no zip, no clone:
+
 ```bash
-pip install playwright
-playwright install chromium
+pip install git+https://github.com/ZZtopBR/html-to-pdf-pipeline
 ```
+
+This gives you the `html-to-pdf` command. It needs a browser to print with:
+
+- **Windows with Edge, or any machine with Chrome:** nothing else to install. Add `--channel msedge` (or `--channel chrome`).
+- **Otherwise:** run `playwright install chromium` once.
 
 ## Usage
 
 ### Single file
 
 ```bash
-python html_to_pdf.py report.html
-python html_to_pdf.py report.html output/report.pdf
+html-to-pdf report.html
+html-to-pdf report.html output/report.pdf
+html-to-pdf report.html --channel msedge
 ```
 
 ### Batch conversion
 
 ```bash
-python html_to_pdf.py --batch ./html_files/
-python html_to_pdf.py --batch ./html_files/ --output ./pdfs/
+html-to-pdf --batch ./html_files/
+html-to-pdf --batch ./html_files/ --output ./pdfs/
 ```
+
+`python html_to_pdf.py ...` still works if you prefer to copy the single file.
 
 ### Options
 
@@ -50,6 +65,7 @@ python html_to_pdf.py --batch ./html_files/ --output ./pdfs/
 | `--output` | same dir | Output directory for PDFs |
 | `--wait` | 3000 | Wait time (ms) for async rendering (Mermaid.js, fonts) |
 | `--safe` | off | Copy to temp dir first (fixes path encoding issues) |
+| `--channel` | bundled Chromium | `msedge` or `chrome`: print with a browser already installed |
 
 ### As a library
 
@@ -119,6 +135,17 @@ The default 3-second wait handles most diagrams. For pages with 5+ Mermaid block
 | Heading alone at page bottom | Wrap heading + content in `<div class="block">` |
 | Mermaid shows raw text | Increase `--wait` (async rendering needs time) |
 | `print_background=False` | Always `True` — otherwise gradients/colors vanish |
+
+## Tests
+
+The tests print real PDFs with Chromium and check the page count, the text and the paths (including a folder with spaces and accents):
+
+```bash
+pip install ".[test]"
+python -m unittest discover -s tests -v
+```
+
+They run on every push in GitHub Actions.
 
 ## License
 

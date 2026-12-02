@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "html-to-pdf-pipeline"
+version = "1.1.0"
+description = "Pixel-perfect HTML to PDF with Playwright: CSS page breaks, Mermaid.js, batch mode."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Luciano de Vasconcellos", email = "contact@t-forge.net" }]
+requires-python = ">=3.10"
+dependencies = ["playwright>=1.40.0"]
+keywords = ["html", "pdf", "playwright", "mermaid", "print-css"]
+
+[project.optional-dependencies]
+test = ["pypdf>=4.0"]
+
+[project.scripts]
+html-to-pdf = "html_to_pdf:main"
+
+[project.urls]
+Homepage = "https://github.com/ZZtopBR/html-to-pdf-pipeline"
+
+[tool.setuptools]
+py-modules = ["html_to_pdf"]

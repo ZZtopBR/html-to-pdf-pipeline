@@ -3,8 +3,11 @@
 html_to_pdf.py — Convert HTML files to pixel-perfect PDFs using Playwright.
 
 Usage:
-    python html_to_pdf.py <html_path> [pdf_path]
-    python html_to_pdf.py --batch <directory> [--output <output_dir>]
+    html-to-pdf <html_path> [pdf_path]
+    html-to-pdf --batch <directory> [<output_dir>]
+    html-to-pdf report.html --channel msedge   # use the Edge or Chrome already installed
+
+    (or: python html_to_pdf.py ...)
 
 If pdf_path is not provided, generates PDF in the same directory.
 
@@ -16,7 +19,9 @@ Rules:
 
 Requirements:
     - Python 3.10+
-    - Playwright: pip install playwright && playwright install chromium
+    - Playwright (installed with this package). Then either
+      `playwright install chromium`, or pass --channel msedge / chrome
+      to use a browser that is already on the machine.
 
 CSS Guidelines (in your HTML):
     @page { margin: 0; }
@@ -32,9 +37,22 @@ import glob
 import argparse
 import shutil
 import tempfile
+from pathlib import Path
+
+__version__ = "1.1.0"
 
 
-def html_to_pdf(html_path, pdf_path=None, wait_ms=3000, safe_mode=False):
+def _file_url(path):
+    """file:// URL for a local path (absolute, any OS, spaces and accents escaped)."""
+    return Path(path).resolve().as_uri()
+
+
+def _launch(p, channel=None):
+    """Bundled Chromium by default; channel="msedge" or "chrome" uses the installed browser."""
+    return p.chromium.launch(channel=channel) if channel else p.chromium.launch()
+
+
+def html_to_pdf(html_path, pdf_path=None, wait_ms=3000, safe_mode=False, channel=None):
     """Convert a single HTML file to PDF.
     
     Args:
@@ -42,13 +60,16 @@ def html_to_pdf(html_path, pdf_path=None, wait_ms=3000, safe_mode=False):
         pdf_path: Output PDF path. If None, uses same directory with .pdf extension.
         wait_ms: Milliseconds to wait for async rendering (Mermaid.js, fonts). Default: 3000.
         safe_mode: If True, copies HTML to a temp directory first (avoids path encoding issues).
+        channel: None for Playwright's Chromium, or "msedge" / "chrome" for an installed browser.
     
     Returns:
         Path to the generated PDF.
+
+    Raises:
+        FileNotFoundError: if html_path does not exist.
     """
     if not os.path.isfile(html_path):
-        print(f"ERROR: file not found: {html_path}")
-        sys.exit(1)
+        raise FileNotFoundError(f"file not found: {html_path}")
 
     if pdf_path is None:
         pdf_path = os.path.splitext(html_path)[0] + ".pdf"
@@ -69,10 +90,10 @@ def html_to_pdf(html_path, pdf_path=None, wait_ms=3000, safe_mode=False):
         source_path = os.path.join(tmp_dir, "doc.html")
 
     try:
-        file_url = "file:///" + source_path.replace("\\", "/")
+        file_url = _file_url(source_path)
 
         with sync_playwright() as p:
-            browser = p.chromium.launch()
+            browser = _launch(p, channel)
             page = browser.new_page()
             page.goto(file_url)
             page.wait_for_timeout(wait_ms)
@@ -91,13 +112,14 @@ def html_to_pdf(html_path, pdf_path=None, wait_ms=3000, safe_mode=False):
     return pdf_path
 
 
-def batch_convert(input_dir, output_dir=None, wait_ms=3000):
+def batch_convert(input_dir, output_dir=None, wait_ms=3000, channel=None):
     """Convert all HTML files in a directory to PDF.
     
     Args:
         input_dir: Directory containing HTML files.
         output_dir: Output directory for PDFs. If None, saves alongside HTML files.
         wait_ms: Milliseconds to wait for async rendering per file.
+        channel: None for Playwright's Chromium, or "msedge" / "chrome" for an installed browser.
     
     Returns:
         List of generated PDF paths.
@@ -116,7 +138,7 @@ def batch_convert(input_dir, output_dir=None, wait_ms=3000):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = _launch(p, channel)
         page = browser.new_page()
 
         for html_file in html_files:
@@ -126,8 +148,7 @@ def batch_convert(input_dir, output_dir=None, wait_ms=3000):
             else:
                 pdf_path = os.path.splitext(html_file)[0] + ".pdf"
 
-            file_url = "file:///" + html_file.replace("\\", "/")
-            page.goto(file_url)
+            page.goto(_file_url(html_file))
             page.wait_for_timeout(wait_ms)
             page.pdf(
                 path=pdf_path,
@@ -144,16 +165,29 @@ def batch_convert(input_dir, output_dir=None, wait_ms=3000):
     return results
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Convert HTML to pixel-perfect PDF using Playwright")
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="html-to-pdf", description="Convert HTML to pixel-perfect PDF using Playwright")
     parser.add_argument("input", help="HTML file path, or directory (with --batch)")
     parser.add_argument("output", nargs="?", help="Output PDF path (single) or directory (batch)")
+    parser.add_argument("--output", "-o", dest="output_opt", help="Same as the positional output")
     parser.add_argument("--batch", action="store_true", help="Convert all HTML files in the input directory")
     parser.add_argument("--wait", type=int, default=3000, help="Wait time in ms for async rendering (default: 3000)")
     parser.add_argument("--safe", action="store_true", help="Use temp directory to avoid path encoding issues")
-    args = parser.parse_args()
+    parser.add_argument("--channel", choices=["msedge", "chrome"], help="Use an installed Edge or Chrome instead of Playwright's Chromium")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    args = parser.parse_args(argv)
+    output = args.output_opt or args.output
 
-    if args.batch:
-        batch_convert(args.input, args.output, args.wait)
-    else:
-        html_to_pdf(args.input, args.output, args.wait, args.safe)
+    try:
+        if args.batch:
+            batch_convert(args.input, output, args.wait, args.channel)
+        else:
+            html_to_pdf(args.input, output, args.wait, args.safe, args.channel)
+    except FileNotFoundError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
